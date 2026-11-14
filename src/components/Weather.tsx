@@ -1,6 +1,7 @@
 import { styled } from "@linaria/react";
 import {
 	useClimateEntity,
+	useConfig,
 	useSunEntity,
 	useWeatherEntity,
 } from "../hooks/HassProvider.tsx";
@@ -11,64 +12,103 @@ import { Card } from "./Card.tsx";
 import { Loader } from "./Loader.tsx";
 import { WeeklyForecast } from "./forecast/WeatherForecast.tsx";
 
+const FORECAST_DAYS = 3;
+
 export default function Weather() {
-	const FORECAST_DAYS = 3;
 	const climate = useClimateEntity();
 	const sun = useSunEntity();
 	const weather = useWeatherEntity();
+	const config = useConfig();
 
-	if (!climate?.attributes || !sun || !weather?.attributes) {
+	const indoorTemp = numeric(climate?.attributes.current_temperature);
+	const outdoorTemp = numeric(weather?.attributes.temperature);
+	const tempUnit =
+		text(weather?.attributes.temperature_unit) ||
+		config?.unit_system.temperature ||
+		"";
+	const condition = weatherCondition(weather?.state);
+	const forecasts = dailyForecasts(weather);
+	const hasForecast = forecasts.some((day) => day != null);
+	const hasWeather = condition != null || hasForecast;
+
+	if (indoorTemp == null && outdoorTemp == null && !hasWeather) {
 		return <Loader />;
 	}
 
-	const {
-		attributes: { current_temperature: indoorTemp },
-	} = climate;
-	const {
-		attributes: { temperature: outdoorTemp, temperature_unit: tempUnit },
-		forecast,
-	} = weather;
-
-	if (!forecast || !outdoorTemp) {
-		return <Loader />;
-	}
+	const icon = condition ? getWeatherIcon(condition, sun ?? true) : null;
+	const currentTemp =
+		outdoorTemp ?? forecasts.find((day) => day != null)?.temperature;
 
 	return (
 		<Card>
 			<CurrentWeather>
-				<WeatherIcon image={getWeatherIcon(weather.state, sun)} />
+				{icon ? <WeatherIcon image={icon} /> : null}
 				<WeatherStack>
-					<Temp>
-						{indoorTemp}
-						{tempUnit}
-					</Temp>
-					<Emoji>🏠</Emoji>
-					<Temp>
-						{outdoorTemp}
-						{tempUnit}
-					</Temp>
-					<Emoji>🏞️</Emoji>
+					{indoorTemp != null ? (
+						<>
+							<Temp>
+								{indoorTemp}
+								{tempUnit}
+							</Temp>
+							<Emoji>🏠</Emoji>
+						</>
+					) : null}
+					{outdoorTemp != null ? (
+						<>
+							<Temp>
+								{outdoorTemp}
+								{tempUnit}
+							</Temp>
+							<Emoji>🏞️</Emoji>
+						</>
+					) : null}
 				</WeatherStack>
 			</CurrentWeather>
-			<Forecast>
-				<WeeklyForecast
-					forecasts={padForecasts(
-						forecast.forecast
-							.map((day): MergedWeatherForecast => ({
-								temperature: day.temperature,
-								templow: day.templow!,
-								condition: day.condition!,
-								datetime: new Date(day.datetime),
-							}))
-							.filter((day) => day.datetime >= startOfDay())
-							.slice(0, FORECAST_DAYS),
-						FORECAST_DAYS,
-					)}
-					currentTemp={outdoorTemp}
-				/>
-			</Forecast>
+			{hasForecast && currentTemp != null ? (
+				<Forecast>
+					<WeeklyForecast forecasts={forecasts} currentTemp={currentTemp} />
+				</Forecast>
+			) : null}
 		</Card>
 	);
+}
+
+function numeric(value: unknown): number | null {
+	return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function text(value: unknown): string | null {
+	return typeof value === "string" && value ? value : null;
+}
+
+function weatherCondition(state: string | undefined): string | null {
+	if (!state || state === "unavailable" || state === "unknown") return null;
+	return state;
+}
+
+function dailyForecasts(
+	weather: ReturnType<typeof useWeatherEntity>,
+): (MergedWeatherForecast | null)[] {
+	const days = weather?.forecast?.forecast ?? [];
+	const parsed = days
+		.flatMap((day): MergedWeatherForecast[] => {
+			const temperature = numeric(day.temperature);
+			const condition = text(day.condition);
+			if (temperature == null || !condition || !day.datetime) return [];
+			const datetime = new Date(day.datetime);
+			if (Number.isNaN(datetime.getTime()) || datetime < startOfDay())
+				return [];
+			return [
+				{
+					temperature,
+					templow: numeric(day.templow) ?? temperature,
+					condition,
+					datetime,
+				},
+			];
+		})
+		.slice(0, FORECAST_DAYS);
+	return parsed.length ? padForecasts(parsed, FORECAST_DAYS) : [];
 }
 
 function padForecasts(
