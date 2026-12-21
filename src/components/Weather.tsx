@@ -44,24 +44,16 @@ export default function Weather() {
 			<CurrentWeather>
 				{icon ? <WeatherIcon image={icon} /> : null}
 				<WeatherStack>
-					{indoorTemp != null ? (
-						<>
-							<Temp>
-								{indoorTemp}
-								{tempUnit}
-							</Temp>
-							<Emoji>🏠</Emoji>
-						</>
-					) : null}
-					{outdoorTemp != null ? (
-						<>
-							<Temp>
-								{outdoorTemp}
-								{tempUnit}
-							</Temp>
-							<Emoji>🏞️</Emoji>
-						</>
-					) : null}
+					<Temp>
+						{indoorTemp ?? "-"}
+						{tempUnit}
+					</Temp>
+					<Emoji>🏠</Emoji>
+					<Temp>
+						{outdoorTemp ?? "-"}
+						{tempUnit}
+					</Temp>
+					<Emoji>🏞️</Emoji>
 				</WeatherStack>
 			</CurrentWeather>
 			{hasForecast && currentTemp != null ? (
@@ -120,7 +112,8 @@ function padForecasts(
 
 const CurrentWeather = styled.div`
 	display: grid;
-	grid-template-columns: auto 1fr;
+	grid-template-columns: 40vh 1fr;
+	min-height: 40vh;
 `;
 const WeatherIcon = styled.div<{ image: string }>`
 	width: 40vh;
@@ -131,11 +124,12 @@ const WeatherIcon = styled.div<{ image: string }>`
 `;
 
 const WeatherStack = styled.div`
+	grid-column: 2;
 	font-size: 12vh;
 	display: grid;
 	grid-template-columns: 1fr auto;
+	grid-template-rows: repeat(2, 1fr);
 	column-gap: 4vh;
-	flex-direction: column;
 	align-items: center;
 `;
 const Emoji = styled.span`
